@@ -138,7 +138,9 @@ def read_dareu(cfg, path):
             status = b[1 + 6]
             # 报文第 8~9 字节是电芯电压（大端，毫伏）。固件报的百分比在满电附近
             # 会锁死在 100，只有电压还在跟着实际电量走。
-            mv = (b[1 + 7] << 8) | b[1 + 8] if len(b) >= 11 else 0
+            # 显式加括号：三元表达式优先级低于 |，不加括号要靠隐式优先级才正确。
+            # 上面已保证 len(b) >= 9，这里再确认 b[9] 可读（实际报文 17 字节，不会触发）。
+            mv = ((b[1 + 7] << 8) | b[1 + 8]) if len(b) >= 11 else 0
             return level, {"status": status, "charging": status != 0, "mv": mv}
     finally:
         dev.close()
@@ -323,10 +325,6 @@ class DeviceState:
         if self.value is None:
             return False
         return self.age > DIM_AFTER_SEC or self.reason == "未检测到接收器"
-
-    @property
-    def asleep(self):
-        return (not self.ok) and self.value is not None
 
 
 def refresh_device(state: DeviceState, full_cfg):

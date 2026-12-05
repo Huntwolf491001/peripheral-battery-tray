@@ -3,11 +3,13 @@
 tray.pyw —— 外设电量托盘（达尔优 AE6 V2 + 狼途 T98）
 
 设计要点：
-1. 两个独立托盘图标，分别显示鼠标 / 键盘电量；<20% 数字变红。
-2. 每 180 秒轮询一次；读不到（休眠/超时/返回 0）时保留上次有效值，
-   Tooltip 标注“休眠中”，绝不显示 0%。
-3. 右键菜单：立即刷新 / 开机自启动 / 退出。
-4. 单实例运行，日志与缓存落盘，异常不退出。
+1. 默认在任务栏显示一条「设备图标 + 电量」字条（display_mode=strip）；
+   字条创建失败时回退为两个独立托盘图标。<20% 变红，充电时显示闪电。
+2. 默认每 5 秒轮询一次（poll_interval_sec）；读不到（休眠/超时/返回 0）时
+   保留上次有效值，Tooltip 标注“休眠中”，绝不显示 0%。
+3. 右键菜单：立即刷新 / 开机自启动 / 位置 / 退出。
+4. 前台窗口铺满屏幕（全屏游戏）时自动隐藏字条，退出全屏后恢复。
+5. 单实例运行，日志与缓存落盘，异常不退出。
 """
 import os
 import sys
@@ -15,7 +17,6 @@ import time
 import ctypes
 import logging
 import threading
-import subprocess
 
 import pystray
 from pystray import Menu, MenuItem
@@ -125,7 +126,7 @@ def set_autostart(enable):
 class App:
     def __init__(self):
         self.cfg = bc.load_config()
-        self.interval = max(5, int(self.cfg.get("poll_interval_sec", 180)))
+        self.interval = max(5, int(self.cfg.get("poll_interval_sec", 5)))
         self.low = int(self.cfg.get("low_battery_threshold", 20))
         # 设备醒着的窗口：最近 active_gate 秒内有过键鼠输入，就多补一次
         self.active_gate = max(0, int(self.cfg.get("active_idle_gate_sec", 30)))

@@ -74,17 +74,6 @@ def _font(path, size):
     return _fc[key]
 
 
-def _fit(d, text, box_w, box_h):
-    """在给定区域选最大字号；三位数优先用窄体"""
-    for path in ((F_NARROW, F_SEMI) if len(text) >= 3 else (F_SEMI, F_NARROW)):
-        for s in range(box_h + 3, 5, -1):
-            f = _font(path, s)
-            l, t, r, b = d.textbbox((0, 0), text, font=f)
-            if (r - l) <= box_w and (b - t) <= box_h:
-                return f
-    return _font(F_SEMI, 6)
-
-
 def _glyph_ink(font, ch):
     """字形真实墨迹范围（去掉字体自带留白）"""
     try:

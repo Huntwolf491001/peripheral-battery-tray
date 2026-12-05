@@ -12,7 +12,6 @@ strip.py —— 任务栏字条（替代托盘图标）
 """
 import ctypes
 import threading
-import time
 from ctypes import wintypes as wt
 
 from PIL import Image, ImageDraw, ImageFont
@@ -23,8 +22,6 @@ k32 = ctypes.windll.kernel32
 
 ICON_FONT = r"C:\Windows\Fonts\SegoeIcons.ttf"
 TEXT_FONT = r"C:\Windows\Fonts\segoeuib.ttf"
-
-GLYPH = {"mouse": "\uE962", "keyboard": "\uE765"}
 
 WNDPROC = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, wt.HWND, wt.UINT, wt.WPARAM, wt.LPARAM)
 
