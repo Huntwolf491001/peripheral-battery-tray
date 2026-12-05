@@ -11,6 +11,7 @@ strip.py —— 任务栏字条（替代托盘图标）
 注：实测 Win11 的 XAML 任务栏会盖住 WS_CHILD 子窗口，因此这里用置顶弹窗。
 """
 import ctypes
+import threading
 import time
 from ctypes import wintypes as wt
 
@@ -61,19 +62,92 @@ u32.SetWindowPos.argtypes = [wt.HWND, wt.HWND, ctypes.c_int, ctypes.c_int,
                             ctypes.c_int, ctypes.c_int, wt.UINT]
 u32.SetWindowPos.restype = wt.BOOL
 u32.ShowWindow.argtypes = [wt.HWND, ctypes.c_int]
+u32.ShowWindow.restype = wt.BOOL
 u32.WindowFromPoint.restype = wt.HWND
 u32.WindowFromPoint.argtypes = [wt.POINT]
 u32.IsWindowVisible.argtypes = [wt.HWND]
+u32.IsWindowVisible.restype = wt.BOOL
 u32.FindWindowExW.restype = wt.HWND
+u32.FindWindowExW.argtypes = [wt.HWND, wt.HWND, wt.LPCWSTR, wt.LPCWSTR]
 u32.DefWindowProcW.argtypes = [wt.HWND, wt.UINT, wt.WPARAM, wt.LPARAM]
 u32.DefWindowProcW.restype = ctypes.c_ssize_t
-for _fn in ("FindWindowW", "CreateWindowExW"):
-    getattr(u32, _fn).restype = wt.HWND
+u32.FindWindowW.restype = wt.HWND
+u32.FindWindowW.argtypes = [wt.LPCWSTR, wt.LPCWSTR]
+u32.CreateWindowExW.restype = wt.HWND
+u32.CreateWindowExW.argtypes = [wt.DWORD, wt.LPCWSTR, wt.LPCWSTR, wt.DWORD,
+                               ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                               wt.HWND, wt.HMENU, wt.HINSTANCE, ctypes.c_void_p]
 u32.GetWindowRect.argtypes = [wt.HWND, ctypes.POINTER(wt.RECT)]
+u32.GetWindowRect.restype = wt.BOOL
 u32.GetDpiForWindow.argtypes = [wt.HWND]
+u32.GetDpiForWindow.restype = wt.UINT
 u32.CreatePopupMenu.restype = wt.HMENU
+u32.CreatePopupMenu.argtypes = []
 u32.TrackPopupMenu.argtypes = [wt.HMENU, wt.UINT, ctypes.c_int, ctypes.c_int,
                                ctypes.c_int, wt.HWND, ctypes.c_void_p]
+u32.TrackPopupMenu.restype = wt.UINT
+
+# --- 窗口创建/销毁/消息循环：句柄与消息结构必须声明，否则 64 位下会被截断 ---
+u32.RegisterClassExW.argtypes = [ctypes.c_void_p]
+u32.RegisterClassExW.restype = wt.ATOM
+u32.DestroyWindow.argtypes = [wt.HWND]
+u32.DestroyWindow.restype = wt.BOOL
+u32.PostMessageW.argtypes = [wt.HWND, wt.UINT, wt.WPARAM, wt.LPARAM]
+u32.PostMessageW.restype = wt.BOOL
+u32.PostQuitMessage.argtypes = [ctypes.c_int]
+u32.PostQuitMessage.restype = None
+u32.GetMessageW.argtypes = [ctypes.POINTER(wt.MSG), wt.HWND, wt.UINT, wt.UINT]
+u32.GetMessageW.restype = wt.BOOL
+u32.TranslateMessage.argtypes = [ctypes.POINTER(wt.MSG)]
+u32.TranslateMessage.restype = wt.BOOL
+u32.DispatchMessageW.argtypes = [ctypes.POINTER(wt.MSG)]
+u32.DispatchMessageW.restype = ctypes.c_ssize_t
+u32.SetTimer.argtypes = [wt.HWND, ctypes.c_size_t, wt.UINT, ctypes.c_void_p]
+u32.SetTimer.restype = ctypes.c_size_t
+u32.KillTimer.argtypes = [wt.HWND, ctypes.c_size_t]
+u32.KillTimer.restype = wt.BOOL
+u32.SetForegroundWindow.argtypes = [wt.HWND]
+u32.SetForegroundWindow.restype = wt.BOOL
+u32.GetCursorPos.argtypes = [ctypes.POINTER(wt.POINT)]
+u32.GetCursorPos.restype = wt.BOOL
+u32.TrackMouseEvent.argtypes = [ctypes.c_void_p]
+u32.TrackMouseEvent.restype = wt.BOOL
+u32.AppendMenuW.argtypes = [wt.HMENU, wt.UINT, ctypes.c_size_t, wt.LPCWSTR]
+u32.AppendMenuW.restype = wt.BOOL
+u32.DestroyMenu.argtypes = [wt.HMENU]
+u32.DestroyMenu.restype = wt.BOOL
+
+# --- WinEvent 钩子：回调句柄是 64 位指针 ---
+u32.SetWinEventHook.argtypes = [wt.DWORD, wt.DWORD, wt.HMODULE, ctypes.c_void_p,
+                                wt.DWORD, wt.DWORD, wt.DWORD]
+u32.SetWinEventHook.restype = wt.HANDLE
+u32.UnhookWinEvent.argtypes = [wt.HANDLE]
+u32.UnhookWinEvent.restype = wt.BOOL
+
+# --- GDI：HDC / HBITMAP / HGDIOBJ 全是 64 位句柄，不声明必然截断 ---
+u32.GetDC.argtypes = [wt.HWND]
+u32.GetDC.restype = wt.HDC
+u32.ReleaseDC.argtypes = [wt.HWND, wt.HDC]
+u32.ReleaseDC.restype = ctypes.c_int
+gdi.CreateCompatibleDC.argtypes = [wt.HDC]
+gdi.CreateCompatibleDC.restype = wt.HDC
+gdi.DeleteDC.argtypes = [wt.HDC]
+gdi.DeleteDC.restype = wt.BOOL
+gdi.CreateDIBSection.argtypes = [wt.HDC, ctypes.c_void_p, wt.UINT,
+                                 ctypes.POINTER(ctypes.c_void_p), wt.HANDLE, wt.DWORD]
+gdi.CreateDIBSection.restype = wt.HBITMAP
+gdi.SelectObject.argtypes = [wt.HDC, wt.HGDIOBJ]
+gdi.SelectObject.restype = wt.HGDIOBJ
+gdi.DeleteObject.argtypes = [wt.HGDIOBJ]
+gdi.DeleteObject.restype = wt.BOOL
+u32.UpdateLayeredWindow.argtypes = [wt.HWND, wt.HDC, ctypes.POINTER(wt.POINT),
+                                    ctypes.POINTER(wt.SIZE), wt.HDC,
+                                    ctypes.POINTER(wt.POINT), wt.DWORD,
+                                    ctypes.c_void_p, wt.DWORD]
+u32.UpdateLayeredWindow.restype = wt.BOOL
+
+k32.GetModuleHandleW.argtypes = [wt.LPCWSTR]
+k32.GetModuleHandleW.restype = wt.HMODULE
 
 
 class MONITORINFO(ctypes.Structure):
@@ -82,14 +156,18 @@ class MONITORINFO(ctypes.Structure):
 
 
 u32.GetForegroundWindow.restype = wt.HWND
+u32.GetForegroundWindow.argtypes = []
 u32.GetAncestor.restype = wt.HWND
 u32.GetAncestor.argtypes = [wt.HWND, wt.UINT]
 u32.GetClassNameW.argtypes = [wt.HWND, wt.LPWSTR, ctypes.c_int]
+u32.GetClassNameW.restype = ctypes.c_int
 u32.MonitorFromWindow.restype = wt.HANDLE
 u32.MonitorFromWindow.argtypes = [wt.HWND, wt.DWORD]
 u32.GetMonitorInfoW.argtypes = [wt.HANDLE, ctypes.POINTER(MONITORINFO)]
+u32.GetMonitorInfoW.restype = wt.BOOL
 dw = ctypes.windll.dwmapi
 dw.DwmGetWindowAttribute.argtypes = [wt.HWND, wt.DWORD, ctypes.c_void_p, wt.DWORD]
+dw.DwmGetWindowAttribute.restype = ctypes.c_long
 
 WS_EX_LAYERED = 0x00080000
 WS_EX_TOPMOST = 0x00000008
@@ -115,6 +193,7 @@ TME_LEAVE = 0x00000002
 EVENT_SYSTEM_FOREGROUND = 0x0003
 WINEVENT_OUTOFCONTEXT = 0x0000
 WM_APP_RAISE = 0x8001
+WM_APP_REPAINT = 0x8002
 WinEventProc = ctypes.WINFUNCTYPE(None, wt.HANDLE, wt.DWORD, wt.HWND, wt.LONG, wt.LONG, wt.DWORD, wt.DWORD)
 WM_LBUTTONUP = 0x0202
 WM_RBUTTONUP = 0x0205
@@ -203,6 +282,13 @@ class Strip:
         self._proc = WNDPROC(self._wndproc)
         self.hide_on_fullscreen = bool(hide_on_fullscreen)
         self._fullscreen_hidden = False
+        self._repaint_pending = False   # 是否已有待处理的 WM_APP_REPAINT
+        # 窗口在主线程创建并跑消息循环，但 update()/repaint() 会被轮询线程调用。
+        # 这把锁保护跨线程共享的状态（items / hover / item_rects / _last_geom /
+        # _scale / _fullscreen_hidden），并让"渲染+贴图"成为原子操作。
+        # 用 RLock：_blit 内部会调 _raise_top，refresh_geometry 会调 repaint，
+        # 同一线程重入不能死锁。
+        self._lock = threading.RLock()
 
     # ------------------------------------------------------------ 主题
     @staticmethod
@@ -366,17 +452,25 @@ class Strip:
                 self.refresh_geometry()
             return 0
         if msg == WM_APP_RAISE:
-            if not self._fullscreen_hidden:
-                self._raise_top()
+            with self._lock:
+                if not self._fullscreen_hidden and self.hwnd:
+                    self._raise_top()
+            return 0
+        if msg == WM_APP_REPAINT:
+            # 轮询线程发来的重绘请求：贴图必须在窗口所属的主线程做
+            with self._lock:
+                self._repaint_pending = False
+            self.repaint()
             return 0
         if msg == WM_MOUSEMOVE:
             self._on_mouse_move(lp)
             return 0
         if msg == WM_MOUSELEAVE:
-            self._tracking = False
-            if self.hover != -1:
-                self.hover = -1
-                self.repaint()
+            with self._lock:
+                self._tracking = False
+                if self.hover != -1:
+                    self.hover = -1
+                    self.repaint()
             return 0
         if msg == WM_LBUTTONUP:
             self.on_refresh()
@@ -385,8 +479,9 @@ class Strip:
             self._menu()
             return 0
         if msg == WM_DPICHANGED:
-            self._update_scale()
-            self.repaint()
+            with self._lock:
+                self._update_scale()
+                self.repaint()
             return 0
         if msg == WM_DESTROY:
             u32.PostQuitMessage(0)
@@ -418,14 +513,28 @@ class Strip:
         return False
 
     def _ensure_top(self):
-        """被任务栏盖住或被隐藏时，把自己插回任务栏正上方"""
-        try:
-            if not u32.IsWindowVisible(self.hwnd):
-                u32.ShowWindow(self.hwnd, 8)   # SW_SHOWNA
-            if self._taskbar_above():
-                self._raise_top()
-        except Exception:
-            pass
+        """被任务栏盖住、被隐藏或被其他窗口遮挡时，把自己插回任务栏正上方"""
+        with self._lock:
+            if self._fullscreen_hidden or not self.hwnd:
+                return
+            try:
+                if not u32.IsWindowVisible(self.hwnd):
+                    u32.ShowWindow(self.hwnd, 8)   # SW_SHOWNA
+                    self._raise_top()
+                    return
+                covered = self._taskbar_above()
+                if not covered:
+                    w, h = self.size
+                    if self._last_geom:
+                        x, y = self._last_geom[0], self._last_geom[1]
+                    else:
+                        x, y = self._position(w, h)
+                    pt = wt.POINT(x + w // 2, y + h // 2)
+                    covered = u32.WindowFromPoint(pt) != self.hwnd
+                if covered:
+                    self._raise_top()
+            except Exception:
+                pass
 
     def _raise_top(self):
         """插到任务栏正上方：above = 任务栏上面那个窗口（与 BatteryHub 同法）"""
@@ -438,42 +547,6 @@ class Strip:
             above = -1 if top else 0       # HWND_TOPMOST : HWND_TOP
         u32.SetWindowPos(self.hwnd, above, 0, 0, 0, 0,
                          SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE | SWP_NOOWNERZORDER)
-
-    def _on_foreground(self, hook, event, hwnd, idobj, idchild, thread, ms):
-        """任务栏被点到前台时，立即把自己的窗口提回最上层（毫秒级，看不出闪）"""
-        try:
-            if not hwnd:
-                return
-            root = u32.GetAncestor(hwnd, 2)  # GA_ROOT
-            bar = u32.FindWindowW("Shell_TrayWnd", None)
-            if root == bar:
-                u32.PostMessageW(self.hwnd, WM_APP_RAISE, 0, 0)
-        except Exception:
-            pass
-
-    def _ensure_top(self):
-        """任务栏被点击时会把我们盖住：快速检查并提回最上层"""
-        if self._fullscreen_hidden:
-            return
-        try:
-            if not u32.IsWindowVisible(self.hwnd):
-                u32.ShowWindow(self.hwnd, 8)
-                self._raise_top()
-                return
-            w, h = self.size
-            if self._last_geom:
-                x, y = self._last_geom[0], self._last_geom[1]
-            else:
-                x, y = self._position(w, h)
-            pt = wt.POINT(x + w // 2, y + h // 2)
-            if u32.WindowFromPoint(pt) != self.hwnd:
-                self._raise_top()
-        except Exception:
-            pass
-
-    def _raise_top(self):
-        u32.SetWindowPos(self.hwnd, -1, 0, 0, 0, 0,
-                         SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)
 
     # ------------------------------------------------------------ 全屏避让
     def _is_fullscreen(self):
@@ -511,35 +584,37 @@ class Strip:
         """全屏时藏起字条；退出全屏后恢复显示"""
         if not self.hide_on_fullscreen:
             return
-        hidden = self._is_fullscreen()
-        if hidden == self._fullscreen_hidden:
-            return
-        self._fullscreen_hidden = hidden
-        try:
-            if hidden:
-                u32.ShowWindow(self.hwnd, SW_HIDE)
-            else:
-                self._last_geom = None
-                self.repaint()
-                u32.ShowWindow(self.hwnd, 8)   # SW_SHOWNA
-                self._raise_top()
-        except Exception:
-            pass
+        with self._lock:
+            hidden = self._is_fullscreen()
+            if hidden == self._fullscreen_hidden:
+                return
+            self._fullscreen_hidden = hidden
+            try:
+                if hidden:
+                    u32.ShowWindow(self.hwnd, SW_HIDE)
+                else:
+                    self._last_geom = None
+                    self.repaint()
+                    u32.ShowWindow(self.hwnd, 8)   # SW_SHOWNA
+                    self._raise_top()
+            except Exception:
+                pass
 
     def _on_mouse_move(self, lp):
-        if not self._tracking:
-            tme = TRACKMOUSEEVENT(ctypes.sizeof(TRACKMOUSEEVENT), TME_LEAVE, self.hwnd, 0)
-            u32.TrackMouseEvent(ctypes.byref(tme))
-            self._tracking = True
-        x = ctypes.c_short(lp & 0xFFFF).value
-        idx = -1
-        for i, (a, b) in enumerate(self.item_rects):
-            if a <= x <= b:
-                idx = i
-                break
-        if idx != self.hover:
-            self.hover = idx
-            self.repaint()
+        with self._lock:
+            if not self._tracking:
+                tme = TRACKMOUSEEVENT(ctypes.sizeof(TRACKMOUSEEVENT), TME_LEAVE, self.hwnd, 0)
+                u32.TrackMouseEvent(ctypes.byref(tme))
+                self._tracking = True
+            x = ctypes.c_short(lp & 0xFFFF).value
+            idx = -1
+            for i, (a, b) in enumerate(self.item_rects):
+                if a <= x <= b:
+                    idx = i
+                    break
+            if idx != self.hover:
+                self.hover = idx
+                self.repaint()
 
     def _menu(self):
         hm = u32.CreatePopupMenu()
@@ -569,12 +644,16 @@ class Strip:
         elif cmd == CMD_EXIT:
             self.on_exit()
         elif cmd in (CMD_ALIGN_TRAY, CMD_ALIGN_CENTER, CMD_ALIGN_LEFT):
-            self.align = {CMD_ALIGN_TRAY: "tray", CMD_ALIGN_CENTER: "center",
-                          CMD_ALIGN_LEFT: "left"}[cmd]
-            self.on_set_align(self.align)
-            self.refresh_geometry()
+            with self._lock:
+                self.align = {CMD_ALIGN_TRAY: "tray", CMD_ALIGN_CENTER: "center",
+                              CMD_ALIGN_LEFT: "left"}[cmd]
+                self.on_set_align(self.align)
+                self.refresh_geometry()
 
     def create(self):
+        """创建窗口。幂等：已创建过就直接返回，避免重复创建泄漏窗口/DC/钩子"""
+        if self.hwnd:
+            return True
         hinst = k32.GetModuleHandleW(None)
         cls = "PyBatteryTaskbarStrip"
         wc = WNDCLASSEXW()
@@ -601,41 +680,49 @@ class Strip:
 
     def refresh_geometry(self):
         """跟随任务栏（位置/尺寸/DPI）"""
-        if self._fullscreen_hidden:
-            return
-        try:
-            w, h = self.size
-            x, y = self._position(w, h)
-            if (x, y, w, h) != self._last_geom:
-                u32.SetWindowPos(self.hwnd, 0, x, y, w, h,
-                                 SWP_NOACTIVATE | SWP_NOZORDER | SWP_SHOWWINDOW)
-                self._last_geom = (x, y, w, h)
+        with self._lock:
+            if self._fullscreen_hidden or not self.hwnd:
+                return
+            try:
+                w, h = self.size
+                x, y = self._position(w, h)
+                geom = (x, y, w, h)
+                if geom != self._last_geom or not self._shown:
+                    u32.SetWindowPos(self.hwnd, 0, x, y, w, h,
+                                     SWP_NOACTIVATE | SWP_NOZORDER | SWP_SHOWWINDOW)
+                    self._last_geom = geom
+                    self._shown = True
+            except Exception:
+                pass
+            # DPI 变了要重绘（字形/字号都会变），重绘后再跟一次位置
+            if self._update_scale():
+                self.repaint()
             self._raise_top()
-        except Exception:
-            pass
-        changed = self._update_scale()
-        if changed:
-            self.repaint()
-        else:
-            w, h = self.size
-            x, y = self._position(w, h)
-            geom = (x, y, w, h)
-        if geom != self._last_geom or not self._shown:
-            u32.SetWindowPos(self.hwnd, 0, x, y, w, h,
-                             SWP_NOACTIVATE | SWP_NOZORDER | SWP_SHOWWINDOW)
-            self._last_geom = geom
-            self._shown = True
-        self._raise_top()
 
     def repaint(self):
-        if not self.items or self._fullscreen_hidden:
-            return
-        self._blit(self._render())
+        # 渲染与贴图必须原子完成：_render 会写 item_rects，_blit 会写 size/_last_geom，
+        # 中途若被主线程的 WM_TIMER 插入，会读到半更新的状态。
+        with self._lock:
+            if not self.items or self._fullscreen_hidden:
+                return
+            self._blit(self._render())
 
     def update(self, items):
-        """items: [(kind, value, low, stale)]"""
-        self.items = items
-        self.repaint()
+        """items: [(kind, value, low, stale, charging)]
+
+        由轮询线程调用。窗口属于主线程（create() 与消息循环都在主线程），
+        跨线程直接调 UpdateLayeredWindow / SetWindowPos 并不安全，所以这里只
+        写入数据并发一条消息，真正的渲染贴图交给主线程的 WM_APP_REPAINT 处理。
+
+        用 _repaint_pending 合并重复请求：已经有待处理的重绘时不再多发消息，
+        否则高频更新会在消息队列里堆积（每次重绘要跑 numpy 预乘，不便宜）。
+        """
+        with self._lock:
+            self.items = list(items)
+            if not self.hwnd or self._repaint_pending:
+                return
+            self._repaint_pending = True
+        u32.PostMessageW(self.hwnd, WM_APP_REPAINT, 0, 0)
 
     def run(self):
         if not self.create():
@@ -646,5 +733,33 @@ class Strip:
             u32.DispatchMessageW(ctypes.byref(msg))
 
     def stop(self):
-        if self.hwnd:
-            u32.DestroyWindow(self.hwnd)
+        """销毁窗口并释放全部 GDI/钩子资源，之后可以再次 create()"""
+        with self._lock:
+            if self._hook:
+                try:
+                    u32.UnhookWinEvent(self._hook)
+                except Exception:
+                    pass
+                self._hook = None
+            if self.hwnd:
+                try:
+                    u32.KillTimer(self.hwnd, 1)
+                except Exception:
+                    pass
+                u32.DestroyWindow(self.hwnd)
+                self.hwnd = None
+            if self.mem_dc:
+                try:
+                    gdi.DeleteDC(self.mem_dc)
+                except Exception:
+                    pass
+                self.mem_dc = None
+            if self.hdc_screen:
+                try:
+                    u32.ReleaseDC(None, self.hdc_screen)
+                except Exception:
+                    pass
+                self.hdc_screen = None
+            self._last_geom = None
+            self._shown = False
+            self._repaint_pending = False
