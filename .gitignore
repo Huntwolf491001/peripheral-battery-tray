@@ -1,0 +1,23 @@
+# Python 缓存
+__pycache__/
+*.py[cod]
+*$py.class
+
+# 运行时生成
+cache.json
+battery_tray.log
+battery_tray.log.old
+
+# 本地逆向资料与调试产物（不公开）
+_中间产物/
+_预览/
+_参考/
+scan_result.json
+icon_preview.png
+
+# 系统与编辑器
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp

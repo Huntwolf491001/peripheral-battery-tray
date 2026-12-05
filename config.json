@@ -1,0 +1,36 @@
+{
+  "poll_interval_sec": 5,
+  "low_battery_threshold": 20,
+  "devices": {
+    "mouse": {
+      "label": "达尔优 AE6 V2",
+      "vendor_id": 9741,
+      "product_id": 4705,
+      "path_marker": "col05",
+      "protocol": "dareu_jm",
+      "report_id": 8,
+      "command": 4,
+      "level_offset": 5,
+      "read_len": 64,
+      "timeout_ms": 400
+    },
+    "keyboard": {
+      "label": "狼途 T98",
+      "vendor_id": 6700,
+      "product_id": 36863,
+      "path_marker": "mi_00",
+      "protocol": "aa55cc33",
+      "command": 14,
+      "level_offset": 5,
+      "conn_offset": 6,
+      "read_len": 65,
+      "timeout_ms": 400
+    }
+  },
+  "display_mode": "strip",
+  "strip_gap": 6,
+  "strip_align": "tray",
+  "active_idle_gate_sec": 0,
+  "active_poll_gap_sec": 45,
+  "hide_on_fullscreen": true
+}
