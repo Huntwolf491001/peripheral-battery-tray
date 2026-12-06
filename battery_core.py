@@ -177,6 +177,50 @@ def read_aa55(cfg, path):
 
 READERS = {"dareu_jm": read_dareu, "aa55cc33": read_aa55}
 
+# 蓝牙耳机不走 HID：Windows 通过 HFP 拿到电量后写进设备节点属性，
+# 由 bt_headset.py 用 SetupAPI 读出来。详见该模块顶部注释。
+BT_PROTOCOL = "bt_headset"
+
+
+def refresh_headset(state, full_cfg):
+    """读取蓝牙耳机电量。返回是否成功
+
+    与 HID 设备的关键差别：
+    - 没有「接收器」概念，读不到就是耳机没连上（Windows 只在连接态写这个属性）。
+    - Windows 给的就是最终百分比，没有电压、不需要换算，也没有充电标志。
+    """
+    try:
+        import bt_headset
+        found = bt_headset.read_headsets()
+    except Exception:
+        state.ok = False
+        state.reason = "蓝牙读取异常"
+        return False
+
+    mac = str(state.cfg.get("mac", "")).upper().replace(":", "").replace("-", "")
+    info = found.get(mac) if mac else (next(iter(found.values())) if found else None)
+    if not info or info.get("battery") is None:
+        state.ok = False
+        state.reason = "未连接" if not found else "该耳机无电量数据"
+        return False
+
+    level = int(info["battery"])
+    # 与 HID 设备同一条底线：绝不显示 0%（Windows 在耳机彻底没电时会报 0）
+    if not (1 <= level <= 100):
+        state.ok = False
+        state.reason = "无效读数"
+        return False
+
+    state.value = level
+    state.raw = level
+    state.dev_level = level
+    state.charging = False
+    state.ts = time.time()
+    state.ok = True
+    state.reason = ""
+    state.extra = {"name": info.get("name", "")}
+    return True
+
 
 # ---------------------------------------------------------------- 电量平滑
 # 达尔优固件的电量字段会在相邻档位之间抖动：实测充电时 95 / 100 每 3~4 次交替
@@ -330,6 +374,8 @@ class DeviceState:
 def refresh_device(state: DeviceState, full_cfg):
     """读取单个设备并只在 1~100 时更新内存值；返回是否成功"""
     cfg = state.cfg
+    if cfg.get("protocol") == BT_PROTOCOL:
+        return refresh_headset(state, full_cfg)
     reader = READERS.get(cfg.get("protocol"))
     if not reader:
         state.ok = False

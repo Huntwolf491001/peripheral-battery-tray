@@ -16,7 +16,7 @@ F_BOLD = r"C:\Windows\Fonts\segoeuib.ttf"
 F_NARROW = r"C:\Windows\Fonts\ARIALNB.TTF"
 F_FALLBACK = r"C:\Windows\Fonts\msyhbd.ttc"
 
-GLYPH = {"mouse": "\uE962", "keyboard": "\uE765"}
+GLYPH = {"mouse": "\uE962", "keyboard": "\uE765", "headset": "\uE7F6"}
 
 DARK_FG = (250, 250, 252)
 DARK_RED = (255, 99, 88)

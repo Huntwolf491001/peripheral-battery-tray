@@ -240,9 +240,34 @@ def _hand_keyboard(px, stroke, color):
     return im.resize((px, px), Image.LANCZOS)
 
 
+def _hand_headset(px, stroke, color):
+    """头戴式耳机：上方一道头梁弧 + 左右两个耳罩"""
+    n = px * SS
+    im = Image.new("RGBA", (n, n), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    w, h = int(n * 0.80), int(n * 0.84)
+    x, y = (n - w) // 2, (n - h) // 2
+    sw = max(1, int(stroke * SS))
+    cup_w = max(3, int(n * 0.20))
+    cup_h = int(h * 0.50)
+    # 头梁：只画上半圈，两端正好落在耳罩顶部
+    d.arc([x, y, x + w - 1, y + int(h * 0.90)], 180, 360,
+          fill=color + (255,), width=sw)
+    cy = y + int(h * 0.42)
+    rad = max(1, int(cup_w * 0.45))
+    d.rounded_rectangle([x, cy, x + cup_w - 1, cy + cup_h - 1], radius=rad,
+                        outline=color + (255,), width=sw)
+    d.rounded_rectangle([x + w - cup_w, cy, x + w - 1, cy + cup_h - 1], radius=rad,
+                        outline=color + (255,), width=sw)
+    return im.resize((px, px), Image.LANCZOS)
+
+
+_GLYPH_DRAW = {"mouse": _hand_mouse, "keyboard": _hand_keyboard, "headset": _hand_headset}
+
+
 def _glyph(kind, px, color):
     stroke = max(1.5, 1.8 * (px / 21.0))
-    return _hand_mouse(px, stroke, color) if kind == "mouse" else _hand_keyboard(px, stroke, color)
+    return _GLYPH_DRAW.get(kind, _hand_mouse)(px, stroke, color)
 
 
 
@@ -314,6 +339,7 @@ class Strip:
         pad = int(round(7 * s))
         mouse_px = int(round(21 * s))
         kbd_px = int(round(24 * s))
+        glyph_px = {"mouse": mouse_px, "keyboard": kbd_px, "headset": int(round(23 * s))}
         tmp = ImageDraw.Draw(Image.new("RGBA", (8, 8)))
         bolt_ch = "\uE945"
         bolt_w = tmp.textbbox((0, 0), bolt_ch, font=f_bolt)[2] + int(round(2 * s))
@@ -323,7 +349,7 @@ class Strip:
             alpha = 200 if stale else 255
             col = p["red"] if low else p["fg"]
             col = tuple(int(c * alpha / 255) for c in col)
-            glyphs.append(_glyph(kind, mouse_px if kind == "mouse" else kbd_px, col))
+            glyphs.append(_glyph(kind, glyph_px.get(kind, mouse_px), col))
             texts.append(f"{val}%")
             # 读数失效时不显示充电标志，避免"睡着还在充电"的误导
             bolts.append(bool(charging) and not stale)

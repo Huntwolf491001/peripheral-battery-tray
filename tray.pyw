@@ -148,6 +148,13 @@ class App:
 
     # ------------------------------------------------------------ 展示
 
+    def kind_of(self, key):
+        """设备字形类型：优先取配置里的 kind，否则按 key 猜"""
+        kind = str(self.cfg.get("devices", {}).get(key, {}).get("kind", "")).lower()
+        if kind:
+            return kind
+        return "mouse" if key == "mouse" else "keyboard"
+
     def tooltip(self):
         lines = []
         for key, st in self.states.items():
@@ -178,7 +185,7 @@ class App:
             if self.strip is not None:
                 items = []
                 for key, st in self.states.items():
-                    items.append((key,
+                    items.append((self.kind_of(key),
                                   st.value if st.value is not None else "--",
                                   st.value is not None and st.value < self.low,
                                   st.dim,
@@ -192,7 +199,7 @@ class App:
                 icon = self.icons.get(key)
                 if icon is None:
                     continue
-                img = icons.render(st.value, "mouse" if key == "mouse" else "keyboard",
+                img = icons.render(st.value, self.kind_of(key),
                                    low_threshold=self.low, dim=st.dim)
                 icon.icon = img
                 icon.title = self.tooltip()
@@ -340,7 +347,7 @@ class App:
                 self.strip = None
 
         for key, st in self.states.items():
-            kind = "mouse" if key == "mouse" else "keyboard"
+            kind = self.kind_of(key)
             icon = pystray.Icon(
                 name=f"batt_{key}",
                 icon=icons.render(st.value, kind, self.low, dim=st.dim),

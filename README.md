@@ -1,6 +1,6 @@
 # Peripheral Battery Tray
 
-> Windows 任务栏常驻工具：实时显示 2.4G 无线鼠标与键盘的剩余电量，无需厂商驱动后台驻留。
+> Windows 任务栏常驻工具：实时显示 2.4G 无线鼠标、键盘与蓝牙耳机的剩余电量，无需厂商驱动后台驻留。
 
 ![任务栏字条效果](docs/preview.png)
 
@@ -8,13 +8,15 @@
 ![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D4?logo=windows&logoColor=white)
 ![License](https://img.shields.io/badge/License-MIT-green.svg)
 
-本项目为 **达尔优 AE6 V2** 鼠标与 **狼途 T98** 键盘提供轻量级的电量显示方案。两款设备的
-私有 HID 协议均已通过抓包与实机验证，相关逆向结论完整记录在本文档中，可作为同类设备适配的参考。
+本项目为 **达尔优 AE6 V2** 鼠标、**狼途 T98** 键盘与蓝牙耳机（如 **EDIFIER W820NB**）提供轻量级的
+电量显示方案。两款 2.4G 设备的私有 HID 协议均已通过抓包与实机验证，蓝牙耳机则直接读取 Windows
+写入设备节点的电量属性；相关逆向结论完整记录在本文档中，可作为同类设备适配的参考。
 
 ## ✨ 特性
 
-- **双显示模式**：默认为任务栏字条（`鼠标图标 95%　键盘图标 41%`），可切换为传统托盘数字图标
+- **双显示模式**：默认为任务栏字条（`鼠标图标 95%　键盘图标 41%　耳机图标 100%`），可切换为传统托盘数字图标
 - **电压换算电量**：针对达尔优固件百分比锁死问题，改用电芯电压按锂电池曲线换算，读数更准确
+- **蓝牙耳机支持**：不装厂商 App，直接读 Windows 设备属性里由 HFP 上报的电量
 - **休眠友好**：设备休眠时保留最后一次有效电量，不归零、不变灰；Tooltip 标注"(休眠中)"
 - **全屏避让**：检测到全屏游戏时自动隐藏字条，退出全屏后恢复
 - **细节打磨**：深色右键菜单、DPI 感知、悬停泛白、低电量柔和红、充电闪电标识
@@ -27,8 +29,10 @@
 |---|---|---|---|---|
 | 达尔优 AE6 V2（鼠标，nRF54L15） | `260D:1261` | HID `col05`，17 字节 | 电压换算（含设备百分比对照） | ✅ 状态位 `r[7]` |
 | 狼途 T98（键盘） | `1A2C:8FFF` | HID `mi_00`，64 字节 | 设备百分比 `r[5]` | ❌ 协议无此字段 |
+| 蓝牙耳机（EDIFIER W820NB、iQOO TWS 2 等） | — | 蓝牙 HFP，设备节点属性 | Windows 写入的 `DEVPKEY` 百分比 | ❌ 系统不提供 |
 
-其他使用相同接收器芯片方案的设备，可能通过修改 `config.json` 的 VID/PID 与协议参数直接适配。
+其他使用相同接收器芯片方案的设备，可能通过修改 `config.json` 的 VID/PID 与协议参数直接适配；
+蓝牙耳机只需在配置里填 MAC（留空则自动取第一副读到的耳机）。
 
 ## 🚀 快速开始
 
@@ -71,6 +75,8 @@ pip install -r requirements.txt
 | `active_idle_gate_sec` | `0` | 最近多少秒内有键鼠输入算"人在用"，用于活动补采；`0` 为关闭 |
 | `active_poll_gap_sec` | `45` | 活动窗口内的补采间隔（关闭时不生效） |
 | `devices.*` | — | 各设备的 VID/PID、路径关键字、协议类型、命令字与字节偏移 |
+| `devices.*.kind` | 按 key 推断 | 字形类型：`mouse` / `keyboard` / `headset` |
+| `devices.headset.mac` | — | 蓝牙耳机 MAC（`C8:24:78:F5:09:0D` 或无分隔写法）；留空则取第一副读到的耳机 |
 
 更换设备或固件后若读数异常，可使用 `_诊断脚本/probe_query.py`、`probe_langtu.py` 复核协议，
 再修改配置中的命令字与字节偏移，无需改动代码。
@@ -82,6 +88,7 @@ pip install -r requirements.txt
 | `tray.pyw` | 主程序：显示模式、菜单、轮询线程、单实例锁、DPI 感知 |
 | `strip.py` | 任务栏字条：置顶分层窗口、逐像素 alpha、全屏避让、跟随任务栏 |
 | `battery_core.py` | 协议构造与解析、设备查找、持久化缓存、电量换算与防归零 |
+| `bt_headset.py` | 蓝牙耳机电量：用 SetupAPI 读设备节点上的 `DEVPKEY` |
 | `icons.py` | 托盘图标渲染：系统 Fluent 字形 + 电量数字 |
 | `config.json` | 运行参数配置 |
 | `scan_hid.py` | HID 接口枚举工具（逆向第一步） |
@@ -131,6 +138,38 @@ RX（64 字节）: AA 55 CC 33 | 0E | 16 | 01 ...
 ```
 
 固件也会主动推送同格式报文，因此除轮询外亦可被动接收。
+
+### 蓝牙耳机 —— 设备节点属性 `DEVPKEY`
+
+蓝牙耳机既不是 HID，也不是 BLE 设备，鼠标/键盘那套协议完全用不上。排查过程与结论：
+
+| 尝试的路径 | 结果 |
+|---|---|
+| WinRT 标准电量键 `{A35996AB-11CF-4935-8B61-A6761081ECDF} 19` | 四种 `DeviceInformationKind`（AssociationEndpoint / Device / DeviceInterface / DeviceInterfaceClass）加 watcher，全部返回 `None` |
+| BLE GATT Battery Service `0x180F` / Characteristic `0x2A19` | iQOO TWS 2 有 16 个 GATT 服务但**没有** `0x180F`；EDIFIER W820NB 是纯经典蓝牙，压根没有 BLE 对象 |
+| 注册表 `HKLM\SYSTEM\CurrentControlSet\Enum\BTHENUM\...\Properties` | `WinError 5`，该子键需要管理员权限 |
+| **SetupAPI 设备属性（本文方案）** | ✅ 读到 100，与"设置 → 蓝牙"详情页一致 |
+
+Windows 自己是通过 **HFP（Hands-Free Profile，UUID `0x111E`）** 的电池指示拿到电量的，
+并把它写进该设备的设备节点属性：
+
+```
+DEVPKEY  {104EA319-6EE2-4701-BD47-8DDBF425BBE5}  pid = 2   (UINT32, 0~100)
+挂在      BTHENUM\{0000111E-...}_VID&...&<MAC>_C00000000   （名称形如 "xxx Hands-Free AG"）
+```
+
+`bt_headset.py` 的做法：枚举全部在线设备节点（`DIGCF_ALLCLASSES | DIGCF_PRESENT`），
+逐个读上述属性；**读到属性即代表耳机已连接**——实测 iQOO TWS 2 断开时该属性不存在，
+连上后立刻出现，同时 `BTHHFENUM\BTHHFPAUDIO` 音频节点也一并出现。
+
+几个实现上的坑：
+
+- **不需要管理员权限**。注册表那条路要提权，SetupAPI 这条不用。
+- **`RequiredSize` 不可信**：`SetupDiGetDevicePropertyW` 成功时它会填 `1` 而不是 `4`，
+  只能认返回值与 `PropertyType`，不能拿它做长度校验。
+- **MAC 提取要防误判**：实例 ID 里 GUID 末段（如 `00805F9B34FB`）恰好也是 12 位十六进制，
+  正则必须要求 MAC 被 `_ & \` 包围。
+- **系统不提供充电状态**，所以耳机条目永远不显示闪电标识。
 
 ## 🧠 关键设计决策
 
@@ -184,7 +223,7 @@ Tooltip 会显示换算依据，例如 `95% (4.14V，设备 100%)`。
 
 ## 🧪 测试
 
-四个测试均**不依赖真实硬件**（HID 枚举与读取函数都已打桩），可独立运行；
+五个测试均**不依赖真实硬件**（HID 枚举、读取函数与蓝牙扫描都已打桩），可独立运行；
 失败时以非零退出码返回，可直接接入 CI。
 
 ```powershell
@@ -192,6 +231,7 @@ python test_cache_guard.py     # 防归零：0 / 超时 / 越界值不覆盖有�
 python test_smoothing.py       # 抖动抑制：95/100 交替时不动，真实变化逐点跟随
 python test_level_source.py    # 电量来源：曲线单调、电池态用电压、充电态保持估计
 python test_poll_gate.py       # 轮询触发：手动刷新必触发、空闲不补采
+python test_bt_headset.py      # 蓝牙耳机：MAC 解析、名称清理、未连接/无效读数/异常分支
 ```
 
 ## ⚠️ 已知限制
@@ -201,7 +241,9 @@ python test_poll_gate.py       # 轮询触发：手动刷新必触发、空闲�
 2. **休眠期读数非实时**：鼠标闲置约一分钟即休眠，读到旧值是常态。数据不超过 3 小时不会压暗，
    通过 Tooltip 的 `(休眠中)` 与更新时间说明新鲜度。
 3. **同型号多设备**：按 VID/PID + 路径关键字匹配，会命中最先枚举到的一台接收器。
-4. **仅支持 Windows**：依赖 Win32 API（分层窗口、任务栏定位、注册表自启等）。
+4. **蓝牙耳机依赖系统上报**：电量来自 Windows 通过 HFP 收到的电池指示。耳机不支持 HFP 电池指示、
+   或厂商改用私有协议时读不到（表现为"未连接"）。系统不提供充电状态，耳机条目不显示闪电。
+5. **仅支持 Windows**：依赖 Win32 API（分层窗口、任务栏定位、注册表自启、SetupAPI 等）。
 
 ## 📄 许可证
 

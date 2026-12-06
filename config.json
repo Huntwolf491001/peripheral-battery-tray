@@ -4,6 +4,7 @@
   "devices": {
     "mouse": {
       "label": "达尔优 AE6 V2",
+      "kind": "mouse",
       "vendor_id": 9741,
       "product_id": 4705,
       "path_marker": "col05",
@@ -16,6 +17,7 @@
     },
     "keyboard": {
       "label": "狼途 T98",
+      "kind": "keyboard",
       "vendor_id": 6700,
       "product_id": 36863,
       "path_marker": "mi_00",
@@ -25,6 +27,12 @@
       "conn_offset": 6,
       "read_len": 65,
       "timeout_ms": 400
+    },
+    "headset": {
+      "label": "EDIFIER W820NB",
+      "kind": "headset",
+      "protocol": "bt_headset",
+      "mac": "C8:24:78:F5:09:0D"
     }
   },
   "display_mode": "strip",
